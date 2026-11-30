@@ -1,7 +1,27 @@
+import { convert } from "html-to-text";
 import { describe, expect, it } from "vitest";
 import { toPlainText } from "./text";
 
 describe("HTML text helpers", () => {
+  it("keeps converter output across repeated inputs, whitespace, entities and truncation", () => {
+    const inputs = [
+      "<p>one &amp; two</p><p>next</p>",
+      "a\n  b\t c",
+      "",
+      "<ul><li>item</li></ul>",
+      "&nbsp; &lt;b&gt;",
+      "<table><tr><td>a</td><td>b</td></tr></table>",
+    ];
+    for (let pass = 0; pass < 3; pass++) {
+      for (const input of inputs) {
+        const expected = convert(input, { preserveNewlines: true, wordwrap: false })
+          .replace(/[\t ]*\n[\t ]*/g, "\n")
+          .trim();
+        expect(toPlainText(input, 8)).toBe(expected ? expected.slice(0, 8) : null);
+      }
+    }
+  });
+
   it.each([
     {
       label: "converts markup and decodes nested entities once",
