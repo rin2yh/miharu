@@ -146,3 +146,11 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - PR作成・更新前のcommitでは、pre-commitの型チェックと `pnpm test` を通す。pushではpre-pushの `pnpm e2e` を通す。
 - hookが失敗した場合は原因を修正して再実行し、失敗したままpushしない。
 - miseが `.mise.toml` の信頼を求めた場合は、内容を確認してから `mise trust .mise.toml` を実行する。信頼エラーをhook回避の理由にしない。
+
+## ミューテーションテスト
+
+- `@mizchi/mutator` を使い、`pnpm mutate` でドメイン層のテストの検出力を確認する。`pnpm mutate --since main` で差分に限定できる。
+- `mutator.config.ts` と `vitest.mutation.config.ts` を使う。対象は外部I/Oのない `src/domain/` に限定し、WorkersのD1結合テストやReactのテストとは分けて実行する。
+- `pnpm mutate:audit` は全kill matrixを収集する。参照: https://github.com/geek-beyond/trend_diary 。PRの対象ファイル変更時とActionsの手動実行で監査し、JSON/HTMLレポートをartifactに保存する。
+- 初期導入ではスコアの合否閾値を設けない。SurvivedやNoCoverageを確認し、仕様を検証するテストの不足と等価変異を区別する。スコアを上げるだけのテストや無条件の除外は追加しない。
+- キャッシュとレポートは `.mutator/` に出力され、Git管理しない。ローカル確認では `pnpm mutate` を実行し、レポートと終了状態を確認する。

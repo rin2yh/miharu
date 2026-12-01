@@ -1,0 +1,41 @@
+name: Mutation audit
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/domain/**"
+      - "mutator.config.ts"
+      - "vitest.mutation.config.ts"
+      - ".github/workflows/mutation-audit.yml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm mutate:audit
+      - name: Save mutation reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-audit
+          path: .mutator/report/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

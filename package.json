@@ -20,7 +20,9 @@
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "typecheck": "pnpm typegen && tsc --noEmit"
+    "typecheck": "pnpm typegen && tsc --noEmit",
+    "mutate": "mutator",
+    "mutate:audit": "mutator --kill-matrix"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.3",
@@ -35,6 +37,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.67.0",
     "@cloudflare/vitest-plugin": "^1.4.4",
+    "@mizchi/mutator": "0.5.4",
     "@playwright/test": "^1.64.1",
     "@rolldown/plugin-babel": "^0.3.0",
     "@tailwindcss/vite": "4.3.5",
