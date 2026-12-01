@@ -1,4 +1,3 @@
-import { diagnosticStage } from "./collection-diagnostics";
 import { and, asc, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
@@ -74,52 +73,43 @@ export function createD1Store(database: D1Database): DashboardStore {
 
   return {
     async getUnresolvedIncidents(serviceId) {
-      const rows = await diagnosticStage("unresolved_select", "io", () =>
-        db
-          .select(incidentSelection)
-          .from(incidents)
-          .where(
-            and(
-              eq(incidents.serviceId, serviceId),
-              inArray(incidents.lifecycle, ["active", "unverified"]),
-            ),
-          )
-          .all(),
-      );
-      return diagnosticStage("unresolved_rows", "sync", () => rows.map(toIncidentRecord));
+      const rows = await db
+        .select(incidentSelection)
+        .from(incidents)
+        .where(
+          and(
+            eq(incidents.serviceId, serviceId),
+            inArray(incidents.lifecycle, ["active", "unverified"]),
+          ),
+        )
+        .all();
+      return rows.map(toIncidentRecord);
     },
 
     async saveSuccess(service, snapshot, observedAt) {
-      const existing = await diagnosticStage("success_select", "io", () =>
-        db
-          .select(incidentSelection)
-          .from(incidents)
-          .where(
-            and(
-              eq(incidents.serviceId, service.id),
-              sql`(${incidents.lifecycle} IN ('active', 'unverified') OR ${incidents.id} IN (
+      const existing = await db
+        .select(incidentSelection)
+        .from(incidents)
+        .where(
+          and(
+            eq(incidents.serviceId, service.id),
+            sql`(${incidents.lifecycle} IN ('active', 'unverified') OR ${incidents.id} IN (
               SELECT value FROM json_each(${JSON.stringify(snapshot.incidents.map(({ id }) => id))})
             ))`,
-            ),
-          )
-          .all(),
-      );
-      const records = diagnosticStage("success_rows", "sync", () => existing.map(toIncidentRecord));
-      const reconciled = diagnosticStage("reconcile_fingerprints", "sync", () =>
-        reconcileIncidents(
-          service.id,
-          records,
-          snapshot.incidents,
-          observedAt,
-          snapshot.incidentListComplete,
-          snapshot.unverifiedIncidentIds,
-          snapshot.notFoundIncidentIds,
-        ),
+          ),
+        )
+        .all();
+      const reconciled = reconcileIncidents(
+        service.id,
+        existing.map(toIncidentRecord),
+        snapshot.incidents,
+        observedAt,
+        snapshot.incidentListComplete,
+        snapshot.unverifiedIncidentIds,
+        snapshot.notFoundIncidentIds,
       );
 
-      await diagnosticStage("status_write", "io", () =>
-        db.batch([successStatusUpsert(db, service.id, snapshot, observedAt)]),
-      );
+      await db.batch([successStatusUpsert(db, service.id, snapshot, observedAt)]);
 
       if (snapshot.components !== undefined) {
         await syncComponents(database, service.id, snapshot.components, observedAt);
@@ -404,10 +394,7 @@ function toIncidentRecord(row: IncidentRow): IncidentRecord {
     revision: row.revision,
     lastObservedAt: row.lastObservedAt,
   };
-  return {
-    ...record,
-    fingerprint: diagnosticStage("fingerprint", "sync", () => incidentFingerprint(record)),
-  };
+  return { ...record, fingerprint: incidentFingerprint(record) };
 }
 
 async function syncComponents(
@@ -417,11 +404,10 @@ async function syncComponents(
   observedAt: string,
 ): Promise<void> {
   // The freshness guard and json_each cleanup are clearer as SQL with their correlated conditions.
-  const upserts = diagnosticStage("components_sql", "sync", () =>
-    components.map((component) =>
-      database
-        .prepare(
-          `INSERT INTO service_components (
+  const upserts = components.map((component) =>
+    database
+      .prepare(
+        `INSERT INTO service_components (
           service_id, id, name, status, source_status, last_changed_at
         ) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(service_id, id) DO UPDATE SET
@@ -439,22 +425,19 @@ async function syncComponents(
           OR service_components.status <> excluded.status
           OR service_components.source_status <> excluded.source_status
         )`,
-        )
-        .bind(
-          serviceId,
-          component.id,
-          component.name,
-          component.status,
-          component.sourceStatus,
-          observedAt,
-        ),
-    ),
+      )
+      .bind(
+        serviceId,
+        component.id,
+        component.name,
+        component.status,
+        component.sourceStatus,
+        observedAt,
+      ),
   );
-  await diagnosticStage("components_write", "io", () =>
-    runRawBatches(
-      database,
-      upserts.map((statement) => [statement]),
-    ),
+  await runRawBatches(
+    database,
+    upserts.map((statement) => [statement]),
   );
 
   await database

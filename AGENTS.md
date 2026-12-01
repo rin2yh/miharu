@@ -150,8 +150,9 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 ## ステータス収集のCPU調査 (#225)
 
 - `COLLECTION_DIAGNOSTICS=1` のときだけ診断ログを出す。通常は未設定とし、短時間の診断後に解除する。ローカルでは `.dev.vars` に設定する。本番の設定変更・デプロイは別途実施する。
-- Observabilityの `collection_stage` を `runId` と `serviceId` で絞る。`sequence` はサービス内の操作番号で、start/end/errorを対応付ける。同時実行の順序はサービス間で比較しない。startのみの段階は中断候補であり、ログ欠落もありうるのでCPU超過箇所の証明にはしない。
-- ログは処理段階の到達確認に使う。`kind=sync` でも経過時間をCPU時間に換算しない。Workersの時計はI/Oまで進まない場合があり、他サービスの処理も重なる。プロファイルでCPUを帰属させる。
+- Observabilityの `collection_checkpoint` を `runId` と `serviceId` で絞る。収集・保存・通知・完了と履歴削除の到達点のみを記録する。成功/取得失敗とも通常1サービス4件、全体で最大32件。上限に達した後の記録は省略するため、最後のログだけで中断箇所を断定しない。
+- fingerprint、本文変換、行変換などのループ内には診断処理を置かない。AsyncLocalStorageや処理を囲むコールバックも使わず、無効時は大きな段階でのオプション判定だけにする。有効時も診断のオーバーヘッドはゼロではないため、有効/無効の比較は必要。
+- ログは処理段階の到達確認に使い、経過時間をCPU時間に換算しない。Workersの時計はI/Oまで進まない場合があり、他サービスの処理も重なる。細かいCPU内訳はプロファイルで帰属させる。
 - Workers CPU profiling: https://developers.cloudflare.com/workers/observability/dev-tools/cpu-usage/ 。本番Cronは実行中のisolateを捕捉できる場合だけ採取できる。`No loaded isolate` はプロファイル未取得を意味し、ボトルネックの証拠ではない。CronをHTTPに置き換えた計測は本番CronのCPU制限と同一視しない。
 - ローカルでは `pnpm dev` のinspectorへDevToolsを接続し、Profilerで採取を開始してから `/cdn-cgi/local/scheduled?format=json` を実行し、保存完了後に停止する。ホストNode/ViteではなくworkerdのWorker targetを選ぶ。ウォームアップと本測定を分け、cold startも別に採取する。
 - 比較は #218 の親と現行SHAを別worktreeに置き、同じ依存lockfile条件（差分も記録）、workerd版、固定取得レスポンス、時刻、同一初期D1状態で行う。通知は固定のテスト送信先にする。各回DBを同じスナップショットに戻し、初回作成・変更なし・内容更新・履歴削除ありを分ける。実APIの変動を版の差と解釈しない。

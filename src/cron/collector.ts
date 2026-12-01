@@ -1,4 +1,4 @@
-import { diagnosticStage, withServiceDiagnostics } from "../shared/collection-diagnostics";
+import type { CollectionCheckpoint } from "../shared/collection-diagnostics";
 import { COLLECTION_TIMEOUT_MS, type ServiceConfig } from "../shared/config/services";
 import type { ProviderSnapshot } from "../domain";
 import { fetchServiceSnapshot } from "../adapter";
@@ -14,6 +14,7 @@ export type SnapshotFetcher = (
 ) => Promise<ProviderSnapshot>;
 
 export interface CollectorOptions {
+  checkpoint?: CollectionCheckpoint;
   environment?: string;
   onPersistenceFailure?: (service: ServiceConfig, error: unknown) => Promise<void>;
   onCollectionFailure?: (
@@ -53,6 +54,7 @@ export async function collectService(
   fetcher: SnapshotFetcher = fetchServiceSnapshot,
   options: CollectorOptions = {},
 ): Promise<"ok" | "failed"> {
+  options.checkpoint?.(service.id, "provider");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), service.timeoutMs ?? COLLECTION_TIMEOUT_MS);
   let snapshot: ProviderSnapshot;
@@ -63,15 +65,13 @@ export async function collectService(
       fetcher: fetch,
       getUnresolvedIncidents: async () => {
         try {
-          return await diagnosticStage("unresolved", "io", () =>
-            store.getUnresolvedIncidents(service.id),
-          );
+          return await store.getUnresolvedIncidents(service.id);
         } catch (error) {
           throw new CollectionPersistenceError(error);
         }
       },
     };
-    snapshot = await diagnosticStage("provider", "io", () => fetcher(service, context));
+    snapshot = await fetcher(service, context);
   } catch (error) {
     if (error instanceof CollectionPersistenceError) throw error;
     const errorCode = getCollectionErrorCode(error, controller.signal.aborted);
@@ -90,12 +90,12 @@ export async function collectService(
       }),
     );
     try {
-      await diagnosticStage("save_failure", "io", () =>
-        store.saveFailure(service, observedAt, errorCode),
-      );
+      options.checkpoint?.(service.id, "save_failure");
+      await store.saveFailure(service, observedAt, errorCode);
     } catch (storeError) {
       throw new CollectionStoreError(storeError);
     }
+    options.checkpoint?.(service.id, "notification");
     await options.onCollectionFailure?.(
       service,
       observedAt,
@@ -105,21 +105,21 @@ export async function collectService(
       diagnostics.errorCause,
       diagnostics.errorCategory,
     );
+    options.checkpoint?.(service.id, "complete");
     return "failed";
   } finally {
     clearTimeout(timeout);
   }
 
   try {
-    await diagnosticStage("save_success", "io", () =>
-      store.saveSuccess(service, snapshot, observedAt),
-    );
+    options.checkpoint?.(service.id, "save_success");
+    await store.saveSuccess(service, snapshot, observedAt);
   } catch (storeError) {
     throw new CollectionStoreError(storeError);
   }
-  await diagnosticStage("notification", "io", () =>
-    options.onCollectionSuccess?.(service, observedAt, snapshot),
-  );
+  options.checkpoint?.(service.id, "notification");
+  await options.onCollectionSuccess?.(service, observedAt, snapshot);
+  options.checkpoint?.(service.id, "complete");
   return "ok";
 }
 
@@ -133,9 +133,7 @@ export async function collectAll(
   await Promise.all(
     services.map(async (service) => {
       try {
-        await withServiceDiagnostics(service.id, () =>
-          collectService(service, observedAt, store, fetcher, options),
-        );
+        await collectService(service, observedAt, store, fetcher, options);
       } catch (error) {
         const isD1Error =
           error instanceof CollectionStoreError || error instanceof CollectionPersistenceError;

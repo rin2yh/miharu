@@ -1,57 +1,28 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+export type CollectionStage =
+  | "provider"
+  | "save_success"
+  | "save_failure"
+  | "notification"
+  | "complete"
+  | "prune_history"
+  | "prune_complete";
 
-interface DiagnosticContext {
-  runId: string;
-  serviceId: string;
-  sequence: number;
-}
-const context = new AsyncLocalStorage<DiagnosticContext>();
+export type CollectionCheckpoint = (serviceId: string, stage: CollectionStage) => void;
 
-// Breadcrumbs identify progress, never CPU time. Do not add payloads or URLs here.
-export function withCollectionDiagnostics<T>(runId: string, operation: () => T): T {
-  return context.run({ runId, serviceId: "cron", sequence: 0 }, operation);
-}
+// Hard cap per invocation, independent of response size and incident count.
+export const COLLECTION_DIAGNOSTIC_LOG_LIMIT = 32;
 
-export function withServiceDiagnostics<T>(serviceId: string, operation: () => T): T {
-  const parent = context.getStore();
-  return parent ? context.run({ ...parent, serviceId, sequence: 0 }, operation) : operation();
-}
-
-export function diagnosticStage<T>(stage: string, kind: "sync" | "io", operation: () => T): T {
-  const current = context.getStore();
-  if (!current) return operation();
-  const sequence = ++current.sequence;
-  const emit = (phase: string) =>
-    console.log(
-      JSON.stringify({
-        event: "collection_stage",
-        runId: current.runId,
-        serviceId: current.serviceId,
-        sequence,
-        stage,
-        kind,
-        phase,
-      }),
-    );
-  emit("start");
-  try {
-    const result = operation();
-    if (result instanceof Promise) {
-      return result.then(
-        (value) => {
-          emit("end");
-          return value;
-        },
-        (error) => {
-          emit("error");
-          throw error;
-        },
-      ) as T;
+export function createCollectionCheckpoint(runId: string): CollectionCheckpoint {
+  let emitted = 0;
+  return (serviceId, stage) => {
+    if (emitted >= COLLECTION_DIAGNOSTIC_LOG_LIMIT) return;
+    emitted++;
+    // Progress only: no payloads, URLs, error details, or CPU duration claims.
+    // Pass structured data directly, avoiding application-side serialization.
+    try {
+      console.log({ event: "collection_checkpoint", runId, serviceId, stage });
+    } catch {
+      // Diagnostics must not prevent persistence or notification.
     }
-    emit("end");
-    return result;
-  } catch (error) {
-    emit("error");
-    throw error;
-  }
+  };
 }

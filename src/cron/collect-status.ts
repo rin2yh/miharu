@@ -1,4 +1,4 @@
-import { diagnosticStage } from "../shared/collection-diagnostics";
+import type { CollectionCheckpoint } from "../shared/collection-diagnostics";
 import { notifyUnknownIncidents, type IncidentAlertStateStore } from "./unknown-incident-alerts";
 import { SERVICES, type ServiceConfig } from "../shared/config/services";
 import { createD1Store, type CollectionStore } from "../shared/store";
@@ -17,6 +17,7 @@ interface ScheduledCollectionStore extends CollectionStore {
 }
 
 export interface ScheduledCollectionOptions {
+  checkpoint?: CollectionCheckpoint;
   sender?: CollectionAlertSender;
   alertState?: CollectionAlertStateStore;
   incidentAlertState?: IncidentAlertStateStore;
@@ -38,6 +39,7 @@ export async function collectAtScheduledTime(
     const alertSender = options.sender?.enabled ? options.sender : undefined;
     const alertState = alertSender ? options.alertState : undefined;
     await collectAll(options.services ?? SERVICES, observedAt, store, options.fetcher, {
+      checkpoint: options.checkpoint,
       environment: options.environment,
       onCollectionFailure:
         alertSender && alertState
@@ -95,9 +97,9 @@ export async function collectAtScheduledTime(
 
     if (new Date(scheduledTime).getUTCMinutes() % 15 === 0) {
       try {
-        await diagnosticStage("prune_history", "io", () =>
-          store.pruneHistory(new Date(scheduledTime)),
-        );
+        options.checkpoint?.("cron", "prune_history");
+        await store.pruneHistory(new Date(scheduledTime));
+        options.checkpoint?.("cron", "prune_complete");
       } catch (error) {
         await reportCriticalAlert(options.sender, {
           kind: "persistence_failure",

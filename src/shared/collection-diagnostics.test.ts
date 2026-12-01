@@ -1,57 +1,43 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  diagnosticStage,
-  withCollectionDiagnostics,
-  withServiceDiagnostics,
+  createCollectionCheckpoint,
+  COLLECTION_DIAGNOSTIC_LOG_LIMIT,
 } from "./collection-diagnostics";
 
-describe("collection diagnostics", () => {
-  it("does not log when disabled", () => {
+describe("collection checkpoints", () => {
+  it("caps logs per invocation independently of the number of calls", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    expect(diagnosticStage("parse", "sync", () => 42)).toBe(42);
-    expect(log).not.toHaveBeenCalled();
+    const checkpoint = createCollectionCheckpoint("run");
+    for (let i = 0; i < 10000; i++) checkpoint("service", "provider");
+    expect(log).toHaveBeenCalledTimes(COLLECTION_DIAGNOSTIC_LOG_LIMIT);
+    expect(log).toHaveBeenCalledWith({
+      event: "collection_checkpoint",
+      runId: "run",
+      serviceId: "service",
+      stage: "provider",
+    });
   });
 
-  it("keeps concurrent service progress separate without recording errors or payloads", async () => {
+  it("keeps the budgets and identifiers of overlapping runs separate", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = new Error("secret payload");
-    await withCollectionDiagnostics("run", () =>
-      Promise.all([
-        withServiceDiagnostics("a", async () => {
-          await diagnosticStage("read", "io", async () => {
-            await Promise.resolve();
-            return "secret body";
-          });
-          expect(() =>
-            diagnosticStage("parse", "sync", () => {
-              throw error;
-            }),
-          ).toThrow(error);
-        }),
-        withServiceDiagnostics("b", () => diagnosticStage("read", "io", async () => 1)),
-      ]),
-    );
-    const entries = log.mock.calls.map(([line]) => JSON.parse(line));
-    expect(entries.filter((e) => e.serviceId === "a").map((e) => [e.sequence, e.phase])).toEqual([
-      [1, "start"],
-      [1, "end"],
-      [2, "start"],
-      [2, "error"],
+    const first = createCollectionCheckpoint("a");
+    const second = createCollectionCheckpoint("b");
+    await Promise.all([
+      Promise.resolve().then(() => {
+        for (let i = 0; i < 40; i++) first("slack", "provider");
+      }),
+      Promise.resolve().then(() => second("notion", "complete")),
     ]);
-    expect(entries.filter((e) => e.serviceId === "b").map((e) => e.phase)).toEqual([
-      "start",
-      "end",
+    expect(log.mock.calls.filter(([entry]) => entry.runId === "a")).toHaveLength(32);
+    expect(log.mock.calls.filter(([entry]) => entry.runId === "b")).toEqual([
+      [{ event: "collection_checkpoint", runId: "b", serviceId: "notion", stage: "complete" }],
     ]);
-    expect(JSON.stringify(entries)).not.toContain("secret");
   });
 
-  it("preserves asynchronous rejection", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = new Error("private");
-    await expect(
-      withCollectionDiagnostics("run", () =>
-        diagnosticStage("write", "io", () => Promise.reject(error)),
-      ),
-    ).rejects.toBe(error);
+  it("does not propagate diagnostic output failure into collection", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {
+      throw new Error("logging failed");
+    });
+    expect(() => createCollectionCheckpoint("run")("slack", "provider")).not.toThrow();
   });
 });
