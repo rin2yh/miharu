@@ -7,9 +7,13 @@ vi.mock("./cron/collect-status", () => ({
 }));
 
 describe("scheduled worker entry", () => {
-  it.each([undefined, "production"])(
-    "keeps collection alive with environment %s",
-    (environment) => {
+  it.each([
+    { environment: undefined, diagnostics: undefined, expectedCheckpoint: undefined },
+    { environment: "production", diagnostics: "1", expectedCheckpoint: expect.any(Function) },
+    { environment: "production", diagnostics: "0", expectedCheckpoint: undefined },
+  ])(
+    "keeps collection alive with environment $environment and diagnostics $diagnostics",
+    ({ environment, diagnostics, expectedCheckpoint }) => {
       const completion = Promise.resolve();
       vi.mocked(collectAtScheduledTime).mockReturnValue(completion);
       const waitUntil = vi.fn<ExecutionContext["waitUntil"]>();
@@ -22,6 +26,7 @@ describe("scheduled worker entry", () => {
           FRESHNESS_WARNING_SECONDS: "180",
           DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/123/test-token",
           ENVIRONMENT: environment,
+          COLLECTION_DIAGNOSTICS: diagnostics,
         },
         { waitUntil } as unknown as ExecutionContext,
       );
@@ -30,6 +35,7 @@ describe("scheduled worker entry", () => {
         1_793_401_200_000,
         expect.objectContaining({
           environment: environment ?? "local",
+          checkpoint: expectedCheckpoint,
           sender: expect.objectContaining({ enabled: true }),
           alertState: expect.objectContaining({
             get: expect.any(Function),
