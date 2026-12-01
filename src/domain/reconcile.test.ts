@@ -320,20 +320,41 @@ describe("incident reconciliation", () => {
     expect(reopened.events[0]?.eventKind).toBe("opened");
   });
 
-  it("keeps officially resolved first-seen incidents closed without inventing an open event for incomplete history", () => {
-    const result = reconcileIncidents(
-      "chatgpt",
-      [],
-      [incident({ state: "resolved", sourceStatus: "resolved" })],
-      observedAt,
-      false,
-    );
-
-    expect(result.changedIncidents[0]).toMatchObject({
-      lifecycle: "closed",
-      closureReason: "official_resolved",
-    });
+  it("stores a first-seen unverified incident without inventing history", () => {
+    const result = reconcileIncidents("google-workspace", [], [incident()], observedAt, false, [
+      "incident-1",
+    ]);
+    expect(result.changedIncidents).toMatchObject([
+      {
+        id: "incident-1",
+        lifecycle: "unverified",
+        closureReason: null,
+        closedDetectedAt: null,
+        revision: 1,
+      },
+    ]);
     expect(result.events).toEqual([]);
+  });
+
+  it("records opening and recovery for a resolved incident first seen in complete history", () => {
+    const resolved = incident({ state: "resolved", sourceStatus: "resolved" });
+    const result = reconcileIncidents("github", [], [resolved], observedAt);
+    expect(result.changedIncidents).toMatchObject([
+      {
+        lifecycle: "closed",
+        closureReason: "official_resolved",
+        closedDetectedAt: observedAt,
+        revision: 2,
+      },
+    ]);
+    expect(result.events).toMatchObject([
+      { eventKind: "opened", officialEventAt: resolved.officialCreatedAt },
+      {
+        eventKind: "resolved",
+        officialEventAt: resolved.officialUpdatedAt,
+        closureReason: "official_resolved",
+      },
+    ]);
   });
 
   it("deduplicates retries using the same incident revision key", () => {
