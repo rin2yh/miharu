@@ -147,6 +147,17 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - hookが失敗した場合は原因を修正して再実行し、失敗したままpushしない。
 - miseが `.mise.toml` の信頼を求めた場合は、内容を確認してから `mise trust .mise.toml` を実行する。信頼エラーをhook回避の理由にしない。
 
+## ミューテーションテスト
+
+- `@mizchi/mutator` を使い、`pnpm mutate` で全レイヤーのテストの検出力を確認する。`pnpm mutate --since main` で差分に限定できる。
+- `mutator.config.ts` と通常の `vitest.config.ts` を使う。Adapter・Cron・Domain・Shared・Web・Worker入口・DBスキーマを対象にし、Reactはjsdom、D1結合テストはWorkers poolで実行する。テストとfixtureだけを対象から除く。
+- `pnpm mutate:audit` は全kill matrixを収集する。参照: https://github.com/geek-beyond/trend_diary 。PRの対象ファイル変更時とActionsの手動実行で7対象をそれぞれ4分割したmatrixで全件監査し、JSON/HTMLレポートをartifactに保存する。
+- 初期導入ではスコアの合否閾値を設けない。SurvivedやNoCoverageを確認し、仕様を検証するテストの不足と等価変異を区別する。スコアを上げるだけのテストや無条件の除外は追加しない。
+- キャッシュとレポートは `.mutator/` に出力され、Git管理しない。ローカル確認では `pnpm mutate` を実行し、レポートと終了状態を確認する。
+
+- レイヤー単位では `pnpm mutate:audit --include "src/adapter/**/*.ts"` などを使う。指定しなければ全ソースを監査する。レポートの未到達・生存変異はスコアと併せて確認し、対象を黙って狭めない。
+- `patches/@mizchi__mutator-vitest@0.5.4.patch` は参照先の修正に倣い、Workers poolの維持・RPC終了処理・過去の別モジュールエラーの混入防止を補う。更新時はD1の実行と終了を確認してから削除する。
+
 ## ステータス収集のCPU調査 (#225)
 
 - `COLLECTION_DIAGNOSTICS=1` のときだけ診断ログを出す。通常は未設定とし、短時間の診断後に解除する。ローカルでは `.dev.vars` に設定する。本番の設定変更・デプロイは別途実施する。

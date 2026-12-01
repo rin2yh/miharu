@@ -3,6 +3,17 @@ import { SERVICES } from "../../shared/config/services";
 import { getSelectedServiceIds, getServiceSelectionUrl } from "./service-filter";
 
 describe("service selection URL", () => {
+  it("preserves an explicit empty selection through URL serialization", () => {
+    const url = new URL(
+      getServiceSelectionUrl("https://miharu.example/?services=github&theme=dark#top", []),
+    );
+    expect(url.searchParams.has("services")).toBe(true);
+    expect(url.searchParams.get("services")).toBe("");
+    expect(getSelectedServiceIds(url.search)).toEqual([]);
+    expect(url.searchParams.get("theme")).toBe("dark");
+    expect(url.hash).toBe("#top");
+  });
+
   it("selects every service when the services parameter is absent", () => {
     expect(getSelectedServiceIds("?theme=dark")).toEqual(SERVICES.map((service) => service.id));
   });

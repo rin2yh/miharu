@@ -2,6 +2,28 @@ import { describe, expect, it } from "vitest";
 import { getErrorDiagnostics } from "./error-diagnostics";
 
 describe("getErrorDiagnostics", () => {
+  it.each([
+    ["AbortError", "timeout"],
+    ["TimeoutError", "timeout"],
+    ["CollectionPersistenceError", "D1"],
+    ["DiscordError", "Discord"],
+    ["WebhookError", "Discord"],
+  ])("classifies %s as %s", (name, category) => {
+    const error = Object.assign(new Error("request failed"), { name });
+    expect(getErrorDiagnostics(error)).toEqual({
+      errorType: name,
+      errorCategory: category,
+      errorMessage: "request failed",
+    });
+  });
+
+  it("omits details for an undefined thrown value", () => {
+    expect(getErrorDiagnostics(undefined)).toEqual({
+      errorType: "UnknownError",
+      errorCategory: "cron",
+    });
+  });
+
   it("keeps the original message and nested cause chain", () => {
     const root = new Error("D1 socket closed");
     const error = new Error("Failed to save snapshot", { cause: root });

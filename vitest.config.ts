@@ -1,6 +1,9 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 
+// D1 tests are local; prevent Miniflare from fetching Request.cf metadata.
+process.env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
+
 const migrations = await readD1Migrations(new URL("./db/migrations", import.meta.url).pathname);
 
 export default defineConfig({
