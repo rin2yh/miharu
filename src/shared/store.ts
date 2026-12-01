@@ -90,7 +90,14 @@ export function createD1Store(database: D1Database): DashboardStore {
       const existing = await db
         .select(incidentSelection)
         .from(incidents)
-        .where(eq(incidents.serviceId, service.id))
+        .where(
+          and(
+            eq(incidents.serviceId, service.id),
+            sql`(${incidents.lifecycle} IN ('active', 'unverified') OR ${incidents.id} IN (
+              SELECT value FROM json_each(${JSON.stringify(snapshot.incidents.map(({ id }) => id))})
+            ))`,
+          ),
+        )
         .all();
       const reconciled = reconcileIncidents(
         service.id,

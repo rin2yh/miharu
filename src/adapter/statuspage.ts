@@ -1,3 +1,4 @@
+import { latestRecord } from "./latest-record";
 import {
   type KnownIncident,
   normalizeStatus,
@@ -345,12 +346,5 @@ function parseStatuspageIncident(
 }
 
 function latestStatuspageUpdate(updates: unknown[]): Record<string, unknown> | undefined {
-  return updates
-    .map((update) => asRecord(update))
-    .filter((update): update is Record<string, unknown> => update !== null)
-    .toSorted((left, right) => {
-      const leftTime = Date.parse(String(left.display_at ?? left.created_at ?? "")) || 0;
-      const rightTime = Date.parse(String(right.display_at ?? right.created_at ?? "")) || 0;
-      return rightTime - leftTime;
-    })[0];
+  return latestRecord(updates, (update) => update.display_at ?? update.created_at);
 }

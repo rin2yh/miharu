@@ -74,11 +74,16 @@ function parseOpenAIIncident(
       return rightTime - leftTime;
     });
   const latestUpdate = parsedUpdates[0];
-  const updateBodies = parsedUpdates
-    .map((update) => statusText(update.body ?? update.update_text))
-    .filter((body): body is string => body !== null);
   const componentEvidence = extractIncidentComponents(row, parsedUpdates, componentNames);
-  if (!incidentBelongsToChatGPT(title, updateBodies, componentEvidence)) return null;
+  // Official evidence takes priority. Convert bodies only when text classification needs them,
+  // and reuse the latest conversion for the displayed body (including a null result).
+  const bodies = new Map<Record<string, unknown>, string | null>();
+  const bodyFor = (update: Record<string, unknown> | undefined): string | null => {
+    if (!update) return null;
+    if (!bodies.has(update)) bodies.set(update, statusText(update.body ?? update.update_text));
+    return bodies.get(update) ?? null;
+  };
+  if (!incidentBelongsToChatGPT(title, parsedUpdates, componentEvidence, bodyFor)) return null;
 
   const rawId = boundedText(row.id, 200);
   const createdAt = normalizeTimestamp(row.created_at);
@@ -102,7 +107,7 @@ function parseOpenAIIncident(
   return {
     id,
     title,
-    body: statusText(latestUpdate?.body ?? latestUpdate?.update_text),
+    body: bodyFor(latestUpdate),
     kind: "incident",
     state,
     sourceStatus,
@@ -163,12 +168,16 @@ function extractIncidentComponents(
 
 function incidentBelongsToChatGPT(
   title: string,
-  updateBodies: string[],
+  updates: Record<string, unknown>[],
   evidence: IncidentComponentEvidence,
+  bodyFor: (update: Record<string, unknown>) => string | null,
 ): boolean {
   if (evidence.hasOfficialIds) return evidence.componentIds.length > 0;
   if (evidence.hasOfficialNames) return evidence.components.length > 0;
-  return [title, ...updateBodies].some(explicitlyMentionsChatGPT);
+  return (
+    explicitlyMentionsChatGPT(title) ||
+    updates.some((update) => explicitlyMentionsChatGPT(bodyFor(update) ?? ""))
+  );
 }
 
 function explicitlyMentionsChatGPT(text: string): boolean {

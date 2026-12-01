@@ -240,6 +240,26 @@ describe("createD1Store with local D1", () => {
     expect(await selectRows(`SELECT id FROM incident_events`)).toHaveLength(51);
   });
 
+  it("preserves closed reappearances and revisions with more IDs than the D1 bind limit", async () => {
+    const store = createD1Store(env.DB);
+    const incoming = Array.from({ length: 120 }, (_, index) => incident({ id: `bulk-${index}` }));
+    await store.saveSuccess(service, snapshot({ incidents: incoming }), "2026-10-01T05:00:00.000Z");
+    await store.saveSuccess(service, snapshot({ incidents: [] }), "2026-10-01T05:01:00.000Z");
+    expect(await store.getUnresolvedIncidents(service.id)).toEqual([]);
+    await store.saveSuccess(service, snapshot({ incidents: incoming }), "2026-10-01T05:02:00.000Z");
+    await store.saveSuccess(service, snapshot({ incidents: incoming }), "2026-10-01T05:03:00.000Z");
+    const rows = await selectRows(`SELECT revision, lifecycle, first_seen_at FROM incidents`);
+    expect(rows).toHaveLength(120);
+    for (const row of rows) {
+      expect(row).toEqual({
+        revision: 3,
+        lifecycle: "active",
+        first_seen_at: "2026-10-01T05:00:00.000Z",
+      });
+    }
+    expect(await selectRows(`SELECT id FROM incident_events`)).toHaveLength(360);
+  });
+
   it("filters every dashboard table before limiting recent events", async () => {
     const store = createD1Store(env.DB);
     const eventCount = INCIDENT_HISTORY_DISPLAY_LIMIT + 3;

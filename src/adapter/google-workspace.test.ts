@@ -1,3 +1,4 @@
+import * as shared from "./shared";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KnownIncident } from "../domain";
@@ -100,6 +101,47 @@ describe("Google Workspace provider", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("skips display text normalization for unrelated resolved history", async () => {
+    const text = vi.spyOn(shared, "statusText");
+    const snapshot = await fetchSnapshot(historyFixture).result;
+    expect(snapshot.incidents).toEqual([]);
+    expect(text).not.toHaveBeenCalled();
+  });
+
+  it.each([{ id: null }, { updates: {} }, { affected_products: {} }, { affected_products: [{}] }])(
+    "still validates discarded resolved history: %j",
+    async (invalid) => {
+      await expect(
+        fetchSnapshot([{ ...capturedMultiProductIncident, ...invalid }]).result,
+      ).rejects.toMatchObject({ code: "invalid_payload" });
+    },
+  );
+
+  it("selects the first latest update when most_recent_update is absent", async () => {
+    const snapshot = await fetchSnapshot([
+      {
+        ...activeIncident("SERVICE_OUTAGE"),
+        most_recent_update: null,
+        updates: [
+          null,
+          { modified: "invalid", text: "invalid date", status: "RESOLVED" },
+          {
+            modified: "2026-06-04T20:11:27Z",
+            text: "<p>Current &amp; investigating</p>",
+            status: "SERVICE_OUTAGE",
+          },
+          { modified: "2026-06-04T20:11:27Z", text: "tie must not win", status: "RESOLVED" },
+          { modified: "2026-06-03T20:11:27Z", text: "older", status: "RESOLVED" },
+        ],
+      },
+    ]).result;
+    expect(snapshot.incidents[0]).toMatchObject({
+      state: "investigating",
+      body: "Current & investigating",
+      officialUpdatedAt: "2026-06-04T20:11:27.000Z",
+    });
   });
 
   it.each([
