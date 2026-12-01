@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { toPlainText } from "./text";
 
 describe("HTML text helpers", () => {
+  it.each([undefined, null, 42, {}, []])("rejects non-text provider content: %s", (value) => {
+    expect(toPlainText(value)).toBeNull();
+  });
+
+  it("limits the default display text to 3000 characters", () => {
+    expect(toPlainText("x".repeat(3001))).toBe("x".repeat(3000));
+  });
+
   it("keeps converter output across repeated inputs, whitespace, entities and truncation", () => {
     const inputs = [
       "<p>one &amp; two</p><p>next</p>",

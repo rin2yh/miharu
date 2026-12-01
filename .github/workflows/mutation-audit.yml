@@ -5,9 +5,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "src/domain/**"
+      - "src/**"
+      - "db/**"
       - "mutator.config.ts"
-      - "vitest.mutation.config.ts"
+      - "vitest.config.ts"
+      - "pnpm-workspace.yaml"
+      - "patches/**"
       - ".github/workflows/mutation-audit.yml"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -22,19 +25,43 @@ concurrency:
 jobs:
   mutation:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: [domain, adapter, cron, shared, web, database, worker]
+        shard: [1, 2, 3, 4]
+        include:
+          - layer: domain
+            sources: "src/domain/**/*.ts"
+          - layer: adapter
+            sources: "src/adapter/**/*.ts"
+          - layer: cron
+            sources: "src/cron/**/*.ts"
+          - layer: shared
+            sources: "src/shared/**/*.ts"
+          - layer: web
+            sources: "src/web/**/*.{ts,tsx}"
+          - layer: database
+            sources: "db/**/*.ts"
+          - layer: worker
+            sources: "src/index.ts"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
       - run: pnpm install --frozen-lockfile
-      - run: pnpm mutate:audit
+      - name: Audit layer
+        env:
+          MUTATION_SOURCES: ${{ matrix.sources }}
+          MUTATION_SHARD: ${{ matrix.shard }}
+        run: pnpm mutate:audit --include "$MUTATION_SOURCES" --shard "$MUTATION_SHARD/4"
       - name: Save mutation reports
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-audit
+          name: mutation-audit-${{ matrix.layer }}-${{ matrix.shard }}
           path: .mutator/report/
           include-hidden-files: true
           if-no-files-found: warn

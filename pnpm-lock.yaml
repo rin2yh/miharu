@@ -208,6 +208,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@mizchi/mutator-vitest@0.5.4': 95c7dd966cdc7b8699ab60139924c84fa9523ab4620329821b0d2770f4724d25
+
 importers:
 
   .:
@@ -3356,7 +3359,7 @@ snapshots:
     transitivePeerDependencies:
       - '@playwright/test'
 
-  '@mizchi/mutator-vitest@0.5.4(@playwright/test@1.65.1)(vitest@5.1.1)':
+  '@mizchi/mutator-vitest@0.5.4(patch_hash=95c7dd966cdc7b8699ab60139924c84fa9523ab4620329821b0d2770f4724d25)(@playwright/test@1.65.1)(vitest@5.1.1)':
     dependencies:
       '@mizchi/mutator-core': 0.5.4(@playwright/test@1.65.1)
     optionalDependencies:
@@ -3371,7 +3374,7 @@ snapshots:
       '@mizchi/mutator-jest': 0.5.4(@playwright/test@1.65.1)
       '@mizchi/mutator-playwright': 0.5.4(@playwright/test@1.65.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@mizchi/mutator-typecheck': 0.5.4(@playwright/test@1.65.1)
-      '@mizchi/mutator-vitest': 0.5.4(@playwright/test@1.65.1)(vitest@5.1.1)
+      '@mizchi/mutator-vitest': 0.5.4(patch_hash=95c7dd966cdc7b8699ab60139924c84fa9523ab4620329821b0d2770f4724d25)(@playwright/test@1.65.1)(vitest@5.1.1)
       '@mizchi/test-impact': 0.5.4(@playwright/test@1.65.1)
       chokidar: 6.0.0
     transitivePeerDependencies:

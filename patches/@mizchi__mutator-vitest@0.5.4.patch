@@ -1,0 +1,37 @@
+diff --git a/dist/session.js b/dist/session.js
+index 16fead4f692463855a345a59d66d8738a8c02040..60117faf99edaf0e8211d374ead756eb7d24e739 100644
+--- a/dist/session.js
++++ b/dist/session.js
+@@ -68,7 +68,10 @@ export async function createSession(options) {
+         vitest.provide('mutator', { active, hitLimit, earlyExit });
+         for (const project of vitest.projects)
+             project.provide('mutator', { active, hitLimit, earlyExit });
+-        return vitest.runTestSpecifications(specs);
++        const result = await vitest.runTestSpecifications(specs);
++        // Ignore errors retained from earlier runs outside the selected modules.
++        const selected = new Set(specs.map((spec) => spec.moduleId));
++        return { ...result, testModules: result.testModules.filter((module) => selected.has(module.moduleId)) };
+     };
+     return {
+         mutants: () => registry.all(),
+@@ -202,7 +205,7 @@ async function start(options, registry) {
+         isolate: true,
+         // Every session must run our transform hook to populate its own mutant registry.
+         fsModuleCache: false,
+-        pool: options.pool ?? 'forks',
++        ...(options.pool ? { pool: options.pool } : {}),
+         includeTaskLocation: true,
+         coverage: { enabled: false },
+         onConsoleLog: () => false,
+@@ -243,6 +246,11 @@ async function closeQuietly(vitest) {
+     // A worker stuck in a mutant's loop never answers the graceful stop request, so
+     // `close()` alone leaves its thread spinning. Vitest's pool force-terminates
+     // workers when a second close/cancel arrives while the first is still pending.
++    // Workers pools need to drain RPC before their transport is disposed.
++    if (vitest.projects.some((project) => !['threads', 'forks', 'vmThreads', 'vmForks'].includes(project.config.pool))) {
++        await within(10000, vitest.close());
++        return;
++    }
+     const pool = vitest.pool;
+     if (pool?.close) {
+         const first = pool.close();
