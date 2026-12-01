@@ -1,3 +1,4 @@
+import { diagnosticStage } from "../shared/collection-diagnostics";
 import { notifyUnknownIncidents, type IncidentAlertStateStore } from "./unknown-incident-alerts";
 import { SERVICES, type ServiceConfig } from "../shared/config/services";
 import { createD1Store, type CollectionStore } from "../shared/store";
@@ -94,7 +95,9 @@ export async function collectAtScheduledTime(
 
     if (new Date(scheduledTime).getUTCMinutes() % 15 === 0) {
       try {
-        await store.pruneHistory(new Date(scheduledTime));
+        await diagnosticStage("prune_history", "io", () =>
+          store.pruneHistory(new Date(scheduledTime)),
+        );
       } catch (error) {
         await reportCriticalAlert(options.sender, {
           kind: "persistence_failure",

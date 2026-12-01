@@ -1,3 +1,4 @@
+import { diagnosticStage } from "../shared/collection-diagnostics";
 import type { IncidentState, NormalizedStatus } from "../domain";
 import { toPlainText } from "./text";
 import { PROVIDER_RESPONSE_LIMIT_BYTES, type ServiceConfig } from "../shared/config/services";
@@ -54,9 +55,9 @@ export async function fetchJson(
     throw new ProviderError("invalid_response", "Status source did not return JSON");
   }
 
-  const text = await readLimitedText(response);
+  const text = await diagnosticStage("response_read", "io", () => readLimitedText(response));
   try {
-    return JSON.parse(text) as unknown;
+    return diagnosticStage("response_parse", "sync", () => JSON.parse(text) as unknown);
   } catch {
     throw new ProviderError("invalid_payload", "Status source returned invalid JSON");
   }
@@ -117,7 +118,7 @@ async function fetchTextResponse(
   if (!contentTypePattern.test(contentType)) {
     throw new ProviderError("invalid_response", `Status source did not return an ${expectedType}`);
   }
-  return readLimitedText(response);
+  return diagnosticStage("response_read", "io", () => readLimitedText(response));
 }
 
 async function readLimitedText(response: Response): Promise<string> {
@@ -159,7 +160,7 @@ export function boundedText(value: unknown, maxLength = 3_000): string | null {
 }
 
 export function statusText(value: unknown, maxLength = 3_000): string | null {
-  return toPlainText(value, maxLength);
+  return diagnosticStage("normalize_text", "sync", () => toPlainText(value, maxLength));
 }
 
 export function requiredText(value: unknown, label: string, maxLength = 300): string {

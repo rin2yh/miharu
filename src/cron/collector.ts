@@ -1,3 +1,4 @@
+import { diagnosticStage, withServiceDiagnostics } from "../shared/collection-diagnostics";
 import { COLLECTION_TIMEOUT_MS, type ServiceConfig } from "../shared/config/services";
 import type { ProviderSnapshot } from "../domain";
 import { fetchServiceSnapshot } from "../adapter";
@@ -62,13 +63,15 @@ export async function collectService(
       fetcher: fetch,
       getUnresolvedIncidents: async () => {
         try {
-          return await store.getUnresolvedIncidents(service.id);
+          return await diagnosticStage("unresolved", "io", () =>
+            store.getUnresolvedIncidents(service.id),
+          );
         } catch (error) {
           throw new CollectionPersistenceError(error);
         }
       },
     };
-    snapshot = await fetcher(service, context);
+    snapshot = await diagnosticStage("provider", "io", () => fetcher(service, context));
   } catch (error) {
     if (error instanceof CollectionPersistenceError) throw error;
     const errorCode = getCollectionErrorCode(error, controller.signal.aborted);
@@ -87,7 +90,9 @@ export async function collectService(
       }),
     );
     try {
-      await store.saveFailure(service, observedAt, errorCode);
+      await diagnosticStage("save_failure", "io", () =>
+        store.saveFailure(service, observedAt, errorCode),
+      );
     } catch (storeError) {
       throw new CollectionStoreError(storeError);
     }
@@ -106,11 +111,15 @@ export async function collectService(
   }
 
   try {
-    await store.saveSuccess(service, snapshot, observedAt);
+    await diagnosticStage("save_success", "io", () =>
+      store.saveSuccess(service, snapshot, observedAt),
+    );
   } catch (storeError) {
     throw new CollectionStoreError(storeError);
   }
-  await options.onCollectionSuccess?.(service, observedAt, snapshot);
+  await diagnosticStage("notification", "io", () =>
+    options.onCollectionSuccess?.(service, observedAt, snapshot),
+  );
   return "ok";
 }
 
@@ -124,7 +133,9 @@ export async function collectAll(
   await Promise.all(
     services.map(async (service) => {
       try {
-        await collectService(service, observedAt, store, fetcher, options);
+        await withServiceDiagnostics(service.id, () =>
+          collectService(service, observedAt, store, fetcher, options),
+        );
       } catch (error) {
         const isD1Error =
           error instanceof CollectionStoreError || error instanceof CollectionPersistenceError;

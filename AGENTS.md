@@ -146,3 +146,15 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - PR作成・更新前のcommitでは、pre-commitの型チェックと `pnpm test` を通す。pushではpre-pushの `pnpm e2e` を通す。
 - hookが失敗した場合は原因を修正して再実行し、失敗したままpushしない。
 - miseが `.mise.toml` の信頼を求めた場合は、内容を確認してから `mise trust .mise.toml` を実行する。信頼エラーをhook回避の理由にしない。
+
+## ステータス収集のCPU調査 (#225)
+
+- `COLLECTION_DIAGNOSTICS=1` のときだけ診断ログを出す。通常は未設定とし、短時間の診断後に解除する。ローカルでは `.dev.vars` に設定する。本番の設定変更・デプロイは別途実施する。
+- Observabilityの `collection_stage` を `runId` と `serviceId` で絞る。`sequence` はサービス内の操作番号で、start/end/errorを対応付ける。同時実行の順序はサービス間で比較しない。startのみの段階は中断候補であり、ログ欠落もありうるのでCPU超過箇所の証明にはしない。
+- ログは処理段階の到達確認に使う。`kind=sync` でも経過時間をCPU時間に換算しない。Workersの時計はI/Oまで進まない場合があり、他サービスの処理も重なる。プロファイルでCPUを帰属させる。
+- Workers CPU profiling: https://developers.cloudflare.com/workers/observability/dev-tools/cpu-usage/ 。本番Cronは実行中のisolateを捕捉できる場合だけ採取できる。`No loaded isolate` はプロファイル未取得を意味し、ボトルネックの証拠ではない。CronをHTTPに置き換えた計測は本番CronのCPU制限と同一視しない。
+- ローカルでは `pnpm dev` のinspectorへDevToolsを接続し、Profilerで採取を開始してから `/cdn-cgi/local/scheduled?format=json` を実行し、保存完了後に停止する。ホストNode/ViteではなくworkerdのWorker targetを選ぶ。ウォームアップと本測定を分け、cold startも別に採取する。
+- 比較は #218 の親と現行SHAを別worktreeに置き、同じ依存lockfile条件（差分も記録）、workerd版、固定取得レスポンス、時刻、同一初期D1状態で行う。通知は固定のテスト送信先にする。各回DBを同じスナップショットに戻し、初回作成・変更なし・内容更新・履歴削除ありを分ける。実APIの変動を版の差と解釈しない。
+- 診断無効/有効の両方で同じ入力を複数回採取し、CPU samples/総CPUの分布とログ件数を比較してオーバーヘッドを記録する。診断で50ms超過を誘発する場合は対象サービスを限定したローカル再現を使う。診断ログからの時間差は代用しない。
+- 本番はバージョン別に同じ時間窓のscheduled件数、`cpu_time_ms` p50/p95/p99、`exceededCpu`件数/全scheduled件数を比較する。欠測、件数、デプロイ時刻、入力件数の差も記録する。プロファイルのself/inclusive CPUを区別し、parse/normalize、D1行変換とfingerprint、reconcile、SQL生成、実行を切り分ける。
+- 現時点では本番プロファイル・バージョン別CPU分布・固定入力の比較結果は未取得。診断ログの追加だけで #225 の完了条件を満たしたとはしない。測定結果と再現入力を保存してから次の最適化を判断する。
