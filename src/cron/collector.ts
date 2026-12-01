@@ -1,3 +1,4 @@
+import type { CollectionCheckpoint } from "../shared/collection-diagnostics";
 import { COLLECTION_TIMEOUT_MS, type ServiceConfig } from "../shared/config/services";
 import type { ProviderSnapshot } from "../domain";
 import { fetchServiceSnapshot } from "../adapter";
@@ -13,6 +14,7 @@ export type SnapshotFetcher = (
 ) => Promise<ProviderSnapshot>;
 
 export interface CollectorOptions {
+  checkpoint?: CollectionCheckpoint;
   environment?: string;
   onPersistenceFailure?: (service: ServiceConfig, error: unknown) => Promise<void>;
   onCollectionFailure?: (
@@ -52,6 +54,7 @@ export async function collectService(
   fetcher: SnapshotFetcher = fetchServiceSnapshot,
   options: CollectorOptions = {},
 ): Promise<"ok" | "failed"> {
+  options.checkpoint?.(service.id, "provider");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), service.timeoutMs ?? COLLECTION_TIMEOUT_MS);
   let snapshot: ProviderSnapshot;
@@ -87,10 +90,12 @@ export async function collectService(
       }),
     );
     try {
+      options.checkpoint?.(service.id, "save_failure");
       await store.saveFailure(service, observedAt, errorCode);
     } catch (storeError) {
       throw new CollectionStoreError(storeError);
     }
+    options.checkpoint?.(service.id, "notification");
     await options.onCollectionFailure?.(
       service,
       observedAt,
@@ -100,17 +105,21 @@ export async function collectService(
       diagnostics.errorCause,
       diagnostics.errorCategory,
     );
+    options.checkpoint?.(service.id, "complete");
     return "failed";
   } finally {
     clearTimeout(timeout);
   }
 
   try {
+    options.checkpoint?.(service.id, "save_success");
     await store.saveSuccess(service, snapshot, observedAt);
   } catch (storeError) {
     throw new CollectionStoreError(storeError);
   }
+  options.checkpoint?.(service.id, "notification");
   await options.onCollectionSuccess?.(service, observedAt, snapshot);
+  options.checkpoint?.(service.id, "complete");
   return "ok";
 }
 
