@@ -1,3 +1,4 @@
+import { createCollectionCheckpoint } from "./shared/collection-diagnostics";
 import { createKvIncidentAlertStateStore } from "./cron/unknown-incident-alerts";
 import { collectAtScheduledTime } from "./cron/collect-status";
 import { createDiscordAlertSender } from "./cron/collection-alerts";
@@ -10,6 +11,7 @@ interface Env {
   FRESHNESS_WARNING_SECONDS: string;
   DISCORD_WEBHOOK_URL?: string;
   ENVIRONMENT?: string;
+  COLLECTION_DIAGNOSTICS?: string;
 }
 
 const app = createStatusRoutes();
@@ -26,6 +28,10 @@ export default {
         incidentAlertState: createKvIncidentAlertStateStore(env.COLLECTION_ALERT_STATE),
         sender,
         environment: env.ENVIRONMENT ?? "local",
+        checkpoint:
+          env.COLLECTION_DIAGNOSTICS === "1"
+            ? createCollectionCheckpoint(crypto.randomUUID())
+            : undefined,
       }),
     );
   },

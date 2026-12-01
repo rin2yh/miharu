@@ -157,3 +157,16 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 
 - レイヤー単位では `pnpm mutate:audit --include "src/adapter/**/*.ts"` などを使う。指定しなければ全ソースを監査する。レポートの未到達・生存変異はスコアと併せて確認し、対象を黙って狭めない。
 - `patches/@mizchi__mutator-vitest@0.5.4.patch` は参照先の修正に倣い、Workers poolの維持・RPC終了処理・過去の別モジュールエラーの混入防止を補う。更新時はD1の実行と終了を確認してから削除する。
+
+## ステータス収集のCPU調査 (#225)
+
+- `COLLECTION_DIAGNOSTICS=1` のときだけ診断ログを出す。通常は未設定とし、短時間の診断後に解除する。ローカルでは `.dev.vars` に設定する。本番の設定変更・デプロイは別途実施する。
+- Observabilityの `collection_checkpoint` を `runId` と `serviceId` で絞る。収集・保存・通知・完了と履歴削除の到達点のみを記録する。成功/取得失敗とも通常1サービス4件、全体で最大32件。上限に達した後の記録は省略するため、最後のログだけで中断箇所を断定しない。
+- fingerprint、本文変換、行変換などのループ内には診断処理を置かない。AsyncLocalStorageや処理を囲むコールバックも使わず、無効時は大きな段階でのオプション判定だけにする。有効時も診断のオーバーヘッドはゼロではないため、有効/無効の比較は必要。
+- ログは処理段階の到達確認に使い、経過時間をCPU時間に換算しない。Workersの時計はI/Oまで進まない場合があり、他サービスの処理も重なる。細かいCPU内訳はプロファイルで帰属させる。
+- Workers CPU profiling: https://developers.cloudflare.com/workers/observability/dev-tools/cpu-usage/ 。本番Cronは実行中のisolateを捕捉できる場合だけ採取できる。`No loaded isolate` はプロファイル未取得を意味し、ボトルネックの証拠ではない。CronをHTTPに置き換えた計測は本番CronのCPU制限と同一視しない。
+- ローカルでは `pnpm dev` のinspectorへDevToolsを接続し、Profilerで採取を開始してから `/cdn-cgi/local/scheduled?format=json` を実行し、保存完了後に停止する。ホストNode/ViteではなくworkerdのWorker targetを選ぶ。ウォームアップと本測定を分け、cold startも別に採取する。
+- 比較は #218 の親と現行SHAを別worktreeに置き、同じ依存lockfile条件（差分も記録）、workerd版、固定取得レスポンス、時刻、同一初期D1状態で行う。通知は固定のテスト送信先にする。各回DBを同じスナップショットに戻し、初回作成・変更なし・内容更新・履歴削除ありを分ける。実APIの変動を版の差と解釈しない。
+- 診断無効/有効の両方で同じ入力を複数回採取し、CPU samples/総CPUの分布とログ件数を比較してオーバーヘッドを記録する。診断で50ms超過を誘発する場合は対象サービスを限定したローカル再現を使う。診断ログからの時間差は代用しない。
+- 本番はバージョン別に同じ時間窓のscheduled件数、`cpu_time_ms` p50/p95/p99、`exceededCpu`件数/全scheduled件数を比較する。欠測、件数、デプロイ時刻、入力件数の差も記録する。プロファイルのself/inclusive CPUを区別し、parse/normalize、D1行変換とfingerprint、reconcile、SQL生成、実行を切り分ける。
+- 現時点では本番プロファイル・バージョン別CPU分布・固定入力の比較結果は未取得。診断ログの追加だけで #225 の完了条件を満たしたとはしない。測定結果と再現入力を保存してから次の最適化を判断する。

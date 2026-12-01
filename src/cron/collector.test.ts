@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createCollectionCheckpoint } from "../shared/collection-diagnostics";
 import { SERVICES } from "../shared/config/services";
 import type { ProviderSnapshot } from "../domain";
 import type { CollectionStore } from "../shared/store";
@@ -43,6 +44,33 @@ function store(overrides: Partial<CollectionStore> = {}): CollectionStore {
 }
 
 describe("status collection", () => {
+  it.each([false, true])(
+    "keeps diagnostic output bounded with repeated provider work (enabled=%s)",
+    async (enabled) => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      const persistence = store();
+      await collectService(
+        service,
+        "2026-10-23T05:00:00.000Z",
+        persistence,
+        async (_service, context) => {
+          for (let i = 0; i < 100; i++) await context.getUnresolvedIncidents();
+          return snapshot;
+        },
+        { checkpoint: enabled ? createCollectionCheckpoint("run") : undefined },
+      );
+      expect(persistence.getUnresolvedIncidents).toHaveBeenCalledTimes(100);
+      expect(persistence.saveSuccess).toHaveBeenCalledWith(
+        service,
+        snapshot,
+        "2026-10-23T05:00:00.000Z",
+      );
+      expect(log.mock.calls.map(([entry]) => entry.stage)).toEqual(
+        enabled ? ["provider", "save_success", "notification", "complete"] : [],
+      );
+    },
+  );
+
   it("saves a successful snapshot", async () => {
     const persistence = store();
     const result = await collectService(
