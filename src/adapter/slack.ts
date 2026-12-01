@@ -1,3 +1,4 @@
+import { latestRecord } from "./latest-record";
 import { normalizeStatus, type NormalizedIncident, type ProviderSnapshot } from "../domain";
 import { stableFallbackId } from "./id";
 import { INCIDENTS_PER_SERVICE_LIMIT, type ServiceConfig } from "../shared/config/services";
@@ -137,14 +138,7 @@ function parseSlackIncident(value: unknown, service: SlackService): NormalizedIn
   const state = parseIncidentState(sourceStatus);
   const createdAt = normalizeTimestamp(row.date_created);
   const notes = Array.isArray(row.notes) ? row.notes : [];
-  const latestNote = [...notes]
-    .map((note) => asRecord(note))
-    .filter((note): note is Record<string, unknown> => note !== null)
-    .toSorted((left, right) => {
-      const leftTime = Date.parse(String(left.date ?? left.created_at ?? "")) || 0;
-      const rightTime = Date.parse(String(right.date ?? right.created_at ?? "")) || 0;
-      return rightTime - leftTime;
-    })[0];
+  const latestNote = latestRecord(notes, (note) => note.date ?? note.created_at);
   const updatedAt =
     normalizeTimestamp(row.date_updated) ??
     normalizeTimestamp(latestNote?.date ?? latestNote?.created_at);

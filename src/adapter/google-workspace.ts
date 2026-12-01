@@ -1,3 +1,4 @@
+import { latestRecord } from "./latest-record";
 import type {
   NormalizedComponent,
   NormalizedIncident,
@@ -80,20 +81,17 @@ export async function fetchGoogleWorkspaceSnapshot(
   const products = parseProducts(catalog.products);
   const productNames = new Map(products.map(({ id, name }) => [id, name]));
   const dashboardProducts = parseCurrentDashboard(dashboardHtml, products);
-  const historyIncidents = history.map((value) => parseIncident(value, service, productNames));
   const knownUnresolvedIncidents = await context.getUnresolvedIncidents();
-  const incidentsById = new Map(historyIncidents.map((incident) => [incident.id, incident]));
-  const knownUnresolvedById = new Map(
-    knownUnresolvedIncidents.map((incident) => [incident.id, incident]),
-  );
+  const knownUnresolvedIds = new Set(knownUnresolvedIncidents.map(({ id }) => id));
+  const incidents = history
+    .map((value) => parseIncident(value, service, productNames, knownUnresolvedIds))
+    .filter((incident): incident is ParsedIncident => incident !== null);
+  const listedIds = new Set(incidents.map(({ id }) => id));
 
   // The history feed can omit older incidents. Preserve them as unverifiable instead of
   // implying recovery or treating their last reported impact as current.
   const omittedKnownIncidents = knownUnresolvedIncidents.filter(
-    (incident) => !incidentsById.has(incident.id),
-  );
-  const incidents: ParsedIncident[] = historyIncidents.filter(
-    (incident) => incident.state !== "resolved" || knownUnresolvedById.has(incident.id),
+    (incident) => !listedIds.has(incident.id),
   );
   if (incidents.length + omittedKnownIncidents.length > INCIDENTS_PER_SERVICE_LIMIT) {
     throw new ProviderError(
@@ -300,7 +298,8 @@ function parseIncident(
   value: unknown,
   service: GoogleWorkspaceService,
   productNames: Map<string, string>,
-): ParsedIncident {
+  knownUnresolvedIds: Set<string>,
+): ParsedIncident | null {
   const row = asRecord(value);
   if (!row) throw new ProviderError("invalid_payload", "Invalid Google Workspace incident");
   const id = requiredText(row.id, "Google Workspace incident id", 200);
@@ -318,6 +317,16 @@ function parseIncident(
       ["AVAILABLE", "RESOLVED"].includes(status?.toUpperCase() ?? ""),
     );
   const affectedProducts = parseAffectedProducts(row, productNames);
+  const rawUri = boundedText(row.uri, 500);
+  const incidentUrl = rawUri
+    ? safeIncidentUrl(new URL(rawUri, service.statusPageUrl).toString(), service)
+    : safeIncidentUrl(
+        new URL(`incidents/${encodeURIComponent(id)}`, service.statusPageUrl).toString(),
+        service,
+      );
+  // Validate every history entry, but normalize display text only for current incidents
+  // and explicit recovery evidence for incidents already known to be unresolved.
+  if (!active && !knownUnresolvedIds.has(id)) return null;
   const externalDescription = boundedText(row.external_desc, 3_000);
   const latestText = statusText(update?.text);
   const title =
@@ -330,13 +339,6 @@ function parseIncident(
   const officialUpdatedAt = active
     ? normalizeTimestamp(update?.modified ?? update?.created ?? row.modified)
     : (endedAt ?? normalizeTimestamp(update?.modified ?? update?.created ?? row.modified));
-  const rawUri = boundedText(row.uri, 500);
-  const incidentUrl = rawUri
-    ? safeIncidentUrl(new URL(rawUri, service.statusPageUrl).toString(), service)
-    : safeIncidentUrl(
-        new URL(`incidents/${encodeURIComponent(id)}`, service.statusPageUrl).toString(),
-        service,
-      );
 
   return {
     id,
@@ -407,15 +409,7 @@ function latestUpdate(row: Record<string, unknown>): Record<string, unknown> | n
   if (current) return current;
   const updates = Array.isArray(row.updates) ? row.updates : [];
   return (
-    updates
-      .map((value) => asRecord(value))
-      .filter((value): value is Record<string, unknown> => value !== null)
-      .toSorted((left, right) => {
-        const leftTime = Date.parse(String(left.modified ?? left.created ?? left.when ?? "")) || 0;
-        const rightTime =
-          Date.parse(String(right.modified ?? right.created ?? right.when ?? "")) || 0;
-        return rightTime - leftTime;
-      })[0] ?? null
+    latestRecord(updates, (update) => update.modified ?? update.created ?? update.when) ?? null
   );
 }
 
