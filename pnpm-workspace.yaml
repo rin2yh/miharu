@@ -4,4 +4,4 @@ allowBuilds:
   better-sqlite3: false
 minimumReleaseAge: 10080
 patchedDependencies:
-  "@mizchi/mutator-vitest@0.5.4": patches/@mizchi__mutator-vitest@0.5.4.patch
+  "@mizchi/mutator-vitest@0.5.5": patches/@mizchi__mutator-vitest@0.5.5.patch

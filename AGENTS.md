@@ -156,7 +156,7 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - キャッシュとレポートは `.mutator/` に出力され、Git管理しない。ローカル確認では `pnpm mutate` を実行し、レポートと終了状態を確認する。
 
 - レイヤー単位では `pnpm mutate:audit --include "src/adapter/**/*.ts"` などを使う。指定しなければ全ソースを監査する。レポートの未到達・生存変異はスコアと併せて確認し、対象を黙って狭めない。
-- `patches/@mizchi__mutator-vitest@0.5.4.patch` は参照先の修正に倣い、Workers poolの維持・RPC終了処理・過去の別モジュールエラーの混入防止を補う。更新時はD1の実行と終了を確認してから削除する。
+- `patches/@mizchi__mutator-vitest@0.5.5.patch` は参照先の修正に倣い、Workers poolの維持・RPC終了処理・過去の別モジュールエラーの混入防止を補う。更新時はD1の実行と終了を確認してから削除する。
 
 ## ステータス収集のCPU調査 (#225)
 
