@@ -170,3 +170,11 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - 診断無効/有効の両方で同じ入力を複数回採取し、CPU samples/総CPUの分布とログ件数を比較してオーバーヘッドを記録する。診断で50ms超過を誘発する場合は対象サービスを限定したローカル再現を使う。診断ログからの時間差は代用しない。
 - 本番はバージョン別に同じ時間窓のscheduled件数、`cpu_time_ms` p50/p95/p99、`exceededCpu`件数/全scheduled件数を比較する。欠測、件数、デプロイ時刻、入力件数の差も記録する。プロファイルのself/inclusive CPUを区別し、parse/normalize、D1行変換とfingerprint、reconcile、SQL生成、実行を切り分ける。
 - 現時点では本番プロファイル・バージョン別CPU分布・固定入力の比較結果は未取得。診断ログの追加だけで #225 の完了条件を満たしたとはしない。測定結果と再現入力を保存してから次の最適化を判断する。
+
+## CI失敗のDiscord通知
+
+- GitHub ActionsのRepository secret `DISCORD_CI_WEBHOOK_URL` に通常のDiscord Webhook URLを設定する。Workerの収集通知用 `DISCORD_WEBHOOK_URL` とは別に管理する。
+- `ci.yml` と `mutation-audit.yml` の `notify-failure` ジョブは、同じワークフロー内のジョブが失敗した場合に通知する。
+- Slack公式の `slackapi/slack-github-action` を使い、Webhook URLの末尾へ `/slack` を付けてDiscord公式のSlack互換エンドポイントへ送信する。Secret自体へ `/slack` を付ける必要はない。
+- PR番号・タイトル・リンク、mainなどのブランチ名、失敗したワークフロー名と実行リンクを表示する。CI通知にはLint・Test・E2Eそれぞれの結果も表示する。監査のレイヤー・shard別の詳細は実行リンクから確認する。
+- forkやDependabotのPRでは通常のActions secretを参照できないため、通知には別途Secretの利用設定が必要になる。
