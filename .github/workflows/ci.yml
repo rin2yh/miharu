@@ -54,3 +54,15 @@ jobs:
       - *install-dependencies
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+
+  notify-failure:
+    needs: [lint, test, e2e]
+    if: failure()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: sarisia/actions-status-discord@4138d2d190a466c986fe9842407284d9fc3e7793 # v1.14.3
+        with:
+          webhook: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}
+          status: failure

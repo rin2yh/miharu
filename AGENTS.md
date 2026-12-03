@@ -174,7 +174,6 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 ## CI失敗のDiscord通知
 
 - GitHub ActionsのRepository secret `DISCORD_CI_WEBHOOK_URL` にDiscordのWebhook URLを設定する。Workerの収集通知用 `DISCORD_WEBHOOK_URL` とは別に管理する。
-- `Notify CI failure` は `CI` と `Mutation audit` の完了後、結果が `failure` の場合にワークフローごと・実行試行ごとに通知する。成功・キャンセルでは通知しない。
-- 通知にはPR番号・タイトル・リンク（PR実行時）、ブランチ名（mainへのpushならmain）、コミットSHA、失敗したワークフローの実行リンクを含める。
-- `workflow_run` はデフォルトブランチの定義を使うため、通知はmainへのマージ後に有効になる。PRのコードやartifactは実行せず、GitHub APIのメタデータだけを参照する。
-- `DISCORD_CI_WEBHOOK_URL` は必須。Secret未設定や送信失敗は、コマンドの終了結果がそのまま通知ワークフローの失敗になる。
+- `ci.yml` と `mutation-audit.yml` の `notify-failure` ジョブは、同じワークフロー内のジョブが失敗した場合に `sarisia/actions-status-discord` で通知する。
+- 通知内容はActionの標準表示を使う。PR実行時はPR番号・タイトル・リンク、push時はmainなどのブランチ名とコミットを表示し、どちらもリポジトリとワークフローの実行リンクを含む。
+- forkやDependabotのPRでは通常のActions secretを参照できないため、通知には別途Secretの利用設定が必要になる。

@@ -66,3 +66,15 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+
+  notify-failure:
+    needs: [mutation]
+    if: failure()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: sarisia/actions-status-discord@4138d2d190a466c986fe9842407284d9fc3e7793 # v1.14.3
+        with:
+          webhook: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}
+          status: failure
