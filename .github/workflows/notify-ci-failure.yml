@@ -15,79 +15,40 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - name: Send failure notification to Discord
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           DISCORD_CI_WEBHOOK_URL: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}
-          GH_TOKEN: ${{ github.token }}
-        shell: python
-        run: |
-          import json
-          import os
-          import subprocess
-          import urllib.error
-          import urllib.request
+        with:
+          script: |
+            const webhook = process.env.DISCORD_CI_WEBHOOK_URL;
+            if (!webhook) {
+              core.warning('DISCORD_CI_WEBHOOK_URL is not configured; skipping notification.');
+              return;
+            }
 
-          webhook_url = os.environ.get("DISCORD_CI_WEBHOOK_URL")
-          if not webhook_url:
-              print("::warning::DISCORD_CI_WEBHOOK_URL is not configured; skipping notification.")
-              raise SystemExit(0)
+            const run = context.payload.workflow_run;
+            const lines = [
+              `CIが失敗しました: ${context.repo.owner}/${context.repo.repo} / ${run.name}`,
+              run.html_url,
+              `ブランチ: ${run.head_branch}`,
+              `Commit: ${run.head_sha}`,
+            ];
+            if (run.event === 'pull_request') {
+              const prs = run.pull_requests.length ? run.pull_requests :
+                (await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                  ...context.repo, commit_sha: run.head_sha,
+                })).data.filter(pr => pr.head.sha === run.head_sha &&
+                  pr.head.repo?.full_name === run.head_repository.full_name);
+              for (const { number } of prs.slice(0, 1)) {
+                const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+                lines.push(`PR #${pr.number}: ${pr.title}`, pr.html_url);
+              }
+            }
 
-          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event_file:
-              event = json.load(event_file)
-          run = event["workflow_run"]
-          repository = event["repository"]["full_name"]
-
-          def github_api(path):
-              return json.loads(subprocess.check_output(["gh", "api", path], text=True))
-
-          fields = [
-              {"name": "Repository", "value": repository},
-              {"name": "Workflow", "value": run["name"][:1024]},
-          ]
-          if run["event"] == "pull_request":
-              pull_requests = run.get("pull_requests", [])
-              if not pull_requests:
-                  pull_requests = [
-                      pr for pr in github_api(
-                          f"repos/{repository}/commits/{run['head_sha']}/pulls?per_page=100"
-                      )
-                      if pr["head"]["sha"] == run["head_sha"]
-                      and pr["head"]["repo"]
-                      and pr["head"]["repo"]["full_name"] == run["head_repository"]["full_name"]
-                  ]
-              for candidate in pull_requests[:5]:
-                  pr = github_api(f"repos/{repository}/pulls/{candidate['number']}")
-                  fields.append({
-                      "name": f"PR #{pr['number']}",
-                      "value": f"{pr['title'][:700]}\n{pr['html_url']}",
-                  })
-              if not pull_requests:
-                  fields.append({"name": "PR", "value": "PR情報を取得できませんでした。実行結果を確認してください。"})
-
-          fields.extend([
-              {"name": "ブランチ", "value": run["head_branch"][:1024]},
-              {"name": "Commit", "value": run["head_sha"]},
-              {"name": "実行", "value": f"#{run['run_number']} / attempt {run['run_attempt']}"},
-          ])
-          payload = {
-              "allowed_mentions": {"parse": []},
-              "embeds": [{
-                  "title": "CIが失敗しました",
-                  "url": run["html_url"],
-                  "color": 15158332,
-                  "fields": fields,
-              }],
-          }
-          request = urllib.request.Request(
-              webhook_url,
-              data=json.dumps(payload).encode("utf-8"),
-              headers={"Content-Type": "application/json", "User-Agent": "miharu-ci-notification"},
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  print(f"Discord notification sent (HTTP {response.status}).")
-          except urllib.error.HTTPError as error:
-              raise SystemExit(f"Discord notification failed (HTTP {error.code}).") from None
-          except urllib.error.URLError:
-              raise SystemExit("Discord notification failed (network error).") from None
+            const response = await fetch(webhook, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content: lines.join('\n').slice(0, 2000), allowed_mentions: { parse: [] } }),
+              signal: AbortSignal.timeout(30_000),
+            });
+            if (!response.ok) core.setFailed(`Discord notification failed (HTTP ${response.status}).`);
