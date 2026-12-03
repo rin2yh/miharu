@@ -15,40 +15,28 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      - name: Send failure notification to Discord
         env:
+          GH_TOKEN: ${{ github.token }}
           DISCORD_CI_WEBHOOK_URL: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}
-        with:
-          script: |
-            const webhook = process.env.DISCORD_CI_WEBHOOK_URL;
-            if (!webhook) {
-              core.warning('DISCORD_CI_WEBHOOK_URL is not configured; skipping notification.');
-              return;
-            }
+        run: |
+          pr_info=""
+          if [[ $(jq -r '.workflow_run.event' "$GITHUB_EVENT_PATH") == pull_request ]]; then
+            sha=$(jq -r '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")
+            pr_info=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
+              --jq '.[] | "PR #\(.number): \(.title)\n\(.html_url)"')
+          fi
 
-            const run = context.payload.workflow_run;
-            const lines = [
-              `CIが失敗しました: ${context.repo.owner}/${context.repo.repo} / ${run.name}`,
-              run.html_url,
-              `ブランチ: ${run.head_branch}`,
-              `Commit: ${run.head_sha}`,
-            ];
-            if (run.event === 'pull_request') {
-              const prs = run.pull_requests.length ? run.pull_requests :
-                (await github.rest.repos.listPullRequestsAssociatedWithCommit({
-                  ...context.repo, commit_sha: run.head_sha,
-                })).data.filter(pr => pr.head.sha === run.head_sha &&
-                  pr.head.repo?.full_name === run.head_repository.full_name);
-              for (const { number } of prs.slice(0, 1)) {
-                const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
-                lines.push(`PR #${pr.number}: ${pr.title}`, pr.html_url);
-              }
-            }
-
-            const response = await fetch(webhook, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ content: lines.join('\n').slice(0, 2000), allowed_mentions: { parse: [] } }),
-              signal: AbortSignal.timeout(30_000),
-            });
-            if (!response.ok) core.setFailed(`Discord notification failed (HTTP ${response.status}).`);
+          jq --arg pr "$pr_info" '{
+            content: ([
+              "CIが失敗しました: \(.repository.full_name) / \(.workflow_run.name)",
+              .workflow_run.html_url,
+              "ブランチ: \(.workflow_run.head_branch)",
+              "Commit: \(.workflow_run.head_sha)",
+              $pr
+            ] | map(select(length > 0)) | join("\n")),
+            allowed_mentions: {parse: []}
+          }' "$GITHUB_EVENT_PATH" |
+            curl --fail --silent --show-error --max-time 30 \
+              --header 'Content-Type: application/json' \
+              --data-binary @- "$DISCORD_CI_WEBHOOK_URL"

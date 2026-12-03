@@ -177,4 +177,4 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - `Notify CI failure` は `CI` と `Mutation audit` の完了後、結果が `failure` の場合にワークフローごと・実行試行ごとに通知する。成功・キャンセルでは通知しない。
 - 通知にはPR番号・タイトル・リンク（PR実行時）、ブランチ名（mainへのpushならmain）、コミットSHA、失敗したワークフローの実行リンクを含める。
 - `workflow_run` はデフォルトブランチの定義を使うため、通知はmainへのマージ後に有効になる。PRのコードやartifactは実行せず、GitHub APIのメタデータだけを参照する。
-- Secret未設定時は警告を出して送信を省略する。送信失敗は通知ワークフローの失敗として確認する。
+- `DISCORD_CI_WEBHOOK_URL` は必須。Secret未設定や送信失敗は、コマンドの終了結果がそのまま通知ワークフローの失敗になる。
