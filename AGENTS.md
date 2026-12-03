@@ -170,3 +170,11 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - 診断無効/有効の両方で同じ入力を複数回採取し、CPU samples/総CPUの分布とログ件数を比較してオーバーヘッドを記録する。診断で50ms超過を誘発する場合は対象サービスを限定したローカル再現を使う。診断ログからの時間差は代用しない。
 - 本番はバージョン別に同じ時間窓のscheduled件数、`cpu_time_ms` p50/p95/p99、`exceededCpu`件数/全scheduled件数を比較する。欠測、件数、デプロイ時刻、入力件数の差も記録する。プロファイルのself/inclusive CPUを区別し、parse/normalize、D1行変換とfingerprint、reconcile、SQL生成、実行を切り分ける。
 - 現時点では本番プロファイル・バージョン別CPU分布・固定入力の比較結果は未取得。診断ログの追加だけで #225 の完了条件を満たしたとはしない。測定結果と再現入力を保存してから次の最適化を判断する。
+
+## CI失敗のDiscord通知
+
+- GitHub ActionsのRepository secret `DISCORD_CI_WEBHOOK_URL` にDiscordのWebhook URLを設定する。Workerの収集通知用 `DISCORD_WEBHOOK_URL` とは別に管理する。
+- `Notify CI failure` は `CI` と `Mutation audit` の完了後、結果が `failure` の場合にワークフローごと・実行試行ごとに通知する。成功・キャンセルでは通知しない。
+- 通知にはPR番号・タイトル・リンク（PR実行時）、ブランチ名（mainへのpushならmain）、コミットSHA、失敗したワークフローの実行リンクを含める。
+- `workflow_run` はデフォルトブランチの定義を使うため、通知はmainへのマージ後に有効になる。PRのコードやartifactは実行せず、GitHub APIのメタデータだけを参照する。
+- Secret未設定時は警告を出して送信を省略する。送信失敗は通知ワークフローの失敗として確認する。
