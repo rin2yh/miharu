@@ -23,6 +23,8 @@ jobs:
       - &install-dependencies
         run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Verify Discord failure notification (temporary)
+        run: exit 1
 
   test:
     name: Test
@@ -62,10 +64,12 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+      - id: discord
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           webhook: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}/slack
           webhook-type: incoming-webhook
+          errors: true
           payload: |
             text: ${{ toJSON(format('{0} failed: {1}', github.workflow, github.repository)) }}
             attachments:
@@ -78,3 +82,7 @@ jobs:
                   Test: ${{ needs.test.result }}
                   E2E: ${{ needs.e2e.result }}
                   実行結果: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Confirm Discord message creation (temporary)
+        env:
+          DISCORD_RESPONSE: ${{ steps.discord.outputs.response }}
+        run: printf '%s\n' "$DISCORD_RESPONSE" | jq -r . | jq '{id, embeds}'
