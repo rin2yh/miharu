@@ -175,5 +175,5 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 
 - GitHub ActionsのRepository secret `DISCORD_CI_WEBHOOK_URL` にDiscordのWebhook URLを設定する。Workerの収集通知用 `DISCORD_WEBHOOK_URL` とは別に管理する。
 - `ci.yml` と `mutation-audit.yml` の `notify-failure` ジョブは、同じワークフロー内のジョブが失敗した場合に `sarisia/actions-status-discord` で通知する。
-- 通知内容はActionの標準表示を使う。PR実行時はPR番号・タイトル・リンク、push時はmainなどのブランチ名とコミットを表示し、どちらもリポジトリとワークフローの実行リンクを含む。
+- CI通知にはLint・Test・E2Eそれぞれの結果も表示する。その他の通知内容はActionの標準表示を使う。PR実行時はPR番号・タイトル・リンク、push時はmainなどのブランチ名とコミットを表示し、どちらもリポジトリとワークフローの実行リンクを含む。
 - forkやDependabotのPRでは通常のActions secretを参照できないため、通知には別途Secretの利用設定が必要になる。
