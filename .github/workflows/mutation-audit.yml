@@ -74,7 +74,16 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: sarisia/actions-status-discord@4138d2d190a466c986fe9842407284d9fc3e7793 # v1.14.3
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
-          webhook: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}
-          status: failure
+          webhook: ${{ secrets.DISCORD_CI_WEBHOOK_URL }}/slack
+          webhook-type: incoming-webhook
+          payload: |
+            text: ${{ toJSON(format('{0} failed: {1}', github.workflow, github.repository)) }}
+            attachments:
+              - color: danger
+                title: ${{ toJSON(github.event.pull_request.title || github.ref_name) }}
+                title_link: ${{ toJSON(github.event.pull_request.html_url || format('{0}/{1}/tree/{2}', github.server_url, github.repository, github.ref_name)) }}
+                text: |
+                  PR: ${{ github.event.pull_request.number || '—' }}
+                  実行結果: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
