@@ -214,8 +214,8 @@ importers:
         version: 16.40.0
     devDependencies:
       '@cloudflare/vite-plugin':
-        specifier: 1.72.1
-        version: 1.72.1(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0))(workerd@1.20261207.1)(wrangler@4.172.1(@types/node@26.6.12)(vitest@5.1.2))
+        specifier: 1.72.2
+        version: 1.72.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0))(workerd@1.20261207.1)(wrangler@4.172.1(@types/node@26.6.12)(vitest@5.1.2))
       '@cloudflare/vitest-plugin':
         specifier: ^1.4.4
         version: 1.11.3(@types/node@26.6.12)(vitest@5.1.2)
@@ -387,8 +387,8 @@ packages:
       workerd:
         optional: true
 
-  '@cloudflare/vite-plugin@1.72.1':
-    resolution: {integrity: sha512-foFLmXPLy7NcG6NXCUbvc7i3EZHOoHrJoBIhOTKc+H/+d/wyxuQKh1uTE4FrLnbplhpPn6jy6yDxovLAplJQzg==}
+  '@cloudflare/vite-plugin@1.72.2':
+    resolution: {integrity: sha512-iIAtF0c5hirGXBeb4kLGBqDvUivTIJ01bJ4KyxKmv78Q5GROWznMrK6WIYbEKHEY7GrXbuuHbgU4PhHWF+NdHg==}
     peerDependencies:
       vite: ^6.1.0 || ^7.0.0 || ^8.0.0
       wrangler: ^4.171.0
@@ -2945,7 +2945,7 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261207.1
 
-  '@cloudflare/vite-plugin@1.72.1(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0))(workerd@1.20261207.1)(wrangler@4.172.1(@types/node@26.6.12)(vitest@5.1.2))':
+  '@cloudflare/vite-plugin@1.72.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0))(workerd@1.20261207.1)(wrangler@4.172.1(@types/node@26.6.12)(vitest@5.1.2))':
     dependencies:
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261207.1)
       miniflare: 5.20261201.0-beta(@types/node@26.6.12)
