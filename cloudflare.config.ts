@@ -24,11 +24,7 @@ export default defineConfig((ctx) => {
           notFoundHandling: "single-page-application",
           runWorkerFirst: ["/api/*"],
         },
-        triggers: [
-          triggers.scheduled({
-            schedule: "* * * * *",
-          }),
-        ],
+        // Worker Previews do not accept triggers, so the cron schedule is production-only.
         env: {
           FRESHNESS_WARNING_SECONDS: bindings.text("2700"),
           ENVIRONMENT: bindings.text("preview"),
