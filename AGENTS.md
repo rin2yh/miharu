@@ -21,6 +21,7 @@ Slack、Notion、GitHubなど複数サービスの公式ステータスを集約
 
 ## アーキテクチャとデータ保持
 
+- Workerの設定は `cloudflare.config.ts` にまとめ、Cloudflare CLI (`cf`) とCloudflare Vite plugin v2で開発・ビルド・デプロイする。Wrangler設定ファイルは置かない。プレビュー用の変数とD1は `ctx.isPreview` の分岐で指定する。
 - Workers Static AssetsがReactの静的ファイルを配信し、`/api/*` はHonoに渡す。APIは読み取り専用の `GET /api/status`。
 - `src/web/` はReact画面とHonoの読み取りAPI、`src/cron/` は定期収集とProvider、`src/domain/` は状態モデル・正規化・インシデント差分、`src/shared/` はWebとCronが共用するサービス設定とD1ストア、`src/index.ts` はCloudflare Workerの入口。`db/` はD1の型と `db/migrations/` のSQLをまとめる。
 
@@ -77,7 +78,7 @@ Notionの公開ステータスページは `notion-status.com` に移行して�
 
 ## ローカルでの動作確認
 
-ローカルのWorker、D1、React画面を使って、公式APIの取得から画面表示まで確認できる。ローカルD1は本番D1から分離され、データは `.wrangler/state` に保存される。
+ローカルのWorker、D1、React画面を使って、公式APIの取得から画面表示まで確認できる。ローカルD1は本番D1から分離され、データは `.cloudflare/state` に保存される。
 
 1. ローカルD1にスキーマを適用する。
 
@@ -103,11 +104,11 @@ Notionの公開ステータスページは `notion-status.com` に移行して�
 
    ```sh
    curl "http://localhost:5173/api/status"
-   pnpm exec wrangler d1 execute miharu-status --local --command "SELECT service_id, status, last_success_at FROM service_status ORDER BY service_id"
-   pnpm exec wrangler d1 execute miharu-status --local --command "SELECT service_id, id, title, state, active FROM incidents ORDER BY service_id, official_created_at"
+   pnpm exec cf d1 raw ec29a528-708c-4ce3-8a35-f9416dacf499 --local --sql "SELECT service_id, status, last_success_at FROM service_status ORDER BY service_id"
+   pnpm exec cf d1 raw ec29a528-708c-4ce3-8a35-f9416dacf499 --local --sql "SELECT service_id, id, title, state, active FROM incidents ORDER BY service_id, official_created_at"
    ```
 
-   履歴は `incident_events` テーブルで確認できる。2回目以降のCron実行では、新しいインシデントや内容の変更があった場合だけイベントが追加される。ローカルデータを消して最初から確認する場合は、`pnpm db:migrate:local` の前に `.wrangler/state` 内のD1状態を削除する。
+   履歴は `incident_events` テーブルで確認できる。2回目以降のCron実行では、新しいインシデントや内容の変更があった場合だけイベントが追加される。ローカルデータを消して最初から確認する場合は、`pnpm db:migrate:local` の前に `.cloudflare/state` を削除する。
 
 D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用projectだけを実行するときは `pnpm exec vitest run --project d1` を使う。各ケースでテスト用DBを初期化し、`db/migrations/` のマイグレーションを適用する。
 
@@ -137,7 +138,7 @@ D1ストアの実DB結合テストは `pnpm test` に含まれる。D1用project
 - 既存のmigration SQLは編集せず、`db/migrations/` に新しい連番SQLを追加する。
 - まずローカルでmigrationを適用し、アプリの動作を確認する。
 - スキーマ変更は旧Workerでも動くよう段階的に行う。列の追加とアプリ側の切り替えを分け、不要な列の削除は後続のmigrationにする。
-- migrationの適用と履歴管理はWranglerに一本化する。Drizzle Kitでmigrationを生成・適用せず、migration適用後のテーブル定義を `db/schema.ts` に反映して型定義を同期する。
+- migrationの適用と履歴管理は `cf d1 migrations apply --dir db/migrations`（`pnpm db:migrate:*`）に一本化する。`cf` はD1をデータベース名ではなくIDで指定し、`--local` を付けない場合はリモートに適用する。Drizzle Kitでmigrationを生成・適用せず、migration適用後のテーブル定義を `db/schema.ts` に反映して型定義を同期する。
 - `db/schema.ts` はアプリ実行時のDrizzleスキーマと行型の唯一の定義元にする。行型は `$inferSelect` から導出し、SQL migrationとDrizzle定義の両方を変更した場合は既存のD1結合テストで整合性を確認する。
 
 ## Git hooksと必須チェック

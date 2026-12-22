@@ -24,7 +24,7 @@ export default defineConfig({
         extends: true,
         plugins: [
           cloudflareTest({
-            wrangler: { configPath: "./wrangler.jsonc" },
+            config: true,
             miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
           }),
         ],

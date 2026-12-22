@@ -11,7 +11,7 @@
     "types": ["vite/client", "node", "@cloudflare/vitest-plugin/types"]
   },
   "include": [
-    "worker-configuration.d.ts",
+    ".cloudflare/types/index.d.ts",
     "src",
     "e2e",
     "playwright.config.ts",
