@@ -228,6 +228,44 @@ describe("createD1Store with local D1", () => {
     expect(await selectRows(`SELECT id FROM incident_events`)).toEqual([]);
   });
 
+  it("persists both opened and resolved events for an incident first seen already resolved", async () => {
+    const store = createD1Store(env.DB);
+    const resolved = incident({
+      state: "resolved",
+      sourceStatus: "resolved",
+      officialUpdatedAt: "2026-10-01T04:58:00.000Z",
+    });
+
+    await store.saveSuccess(
+      service,
+      snapshot({ incidents: [resolved] }),
+      "2026-10-01T05:00:00.000Z",
+    );
+
+    expect(
+      await selectRows(
+        `SELECT id, event_kind, official_event_at, closure_reason
+          FROM incident_events ORDER BY id`,
+      ),
+    ).toEqual([
+      {
+        id: '["github","incident-1",1]',
+        event_kind: "opened",
+        official_event_at: "2026-10-01T04:55:00.000Z",
+        closure_reason: null,
+      },
+      {
+        id: '["github","incident-1",2]',
+        event_kind: "resolved",
+        official_event_at: "2026-10-01T04:58:00.000Z",
+        closure_reason: "official_resolved",
+      },
+    ]);
+    expect(await selectRows(`SELECT revision, lifecycle FROM incidents`)).toEqual([
+      { revision: 2, lifecycle: "resolved" },
+    ]);
+  });
+
   it("persists incidents and events across D1 batch limits", async () => {
     const store = createD1Store(env.DB);
     const incidents = Array.from({ length: 51 }, (_, index) =>

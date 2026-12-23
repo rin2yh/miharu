@@ -115,12 +115,18 @@ export function createD1Store(database: D1Database): DashboardStore {
         await syncComponents(database, service.id, snapshot.components, observedAt);
       }
 
-      const eventsById = new Map(reconciled.events.map((event) => [event.id, event]));
-      const groups = reconciled.changedIncidents.map((record) => {
-        const eventId = JSON.stringify([record.serviceId, record.id, record.revision]);
-        const event = eventsById.get(eventId);
-        return [incidentUpsert(db, record), ...(event ? [eventInsert(db, event)] : [])];
-      });
+      // One incident can yield several events in a poll (opened and resolved when first seen
+      // already resolved), so events are grouped by incident, not by the final revision.
+      const eventsByIncidentId = new Map<string, IncidentEventRecord[]>();
+      for (const event of reconciled.events) {
+        const events = eventsByIncidentId.get(event.incidentId);
+        if (events) events.push(event);
+        else eventsByIncidentId.set(event.incidentId, [event]);
+      }
+      const groups = reconciled.changedIncidents.map((record) => [
+        incidentUpsert(db, record),
+        ...(eventsByIncidentId.get(record.id) ?? []).map((event) => eventInsert(db, event)),
+      ]);
       await runDrizzleBatches(db, groups);
     },
 
