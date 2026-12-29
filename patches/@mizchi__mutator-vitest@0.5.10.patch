@@ -1,5 +1,5 @@
 diff --git a/dist/session.js b/dist/session.js
-index 7ef7112..f3d6cc9 100644
+index f8edde8..de60f25 100644
 --- a/dist/session.js
 +++ b/dist/session.js
 @@ -81,7 +81,10 @@ export async function createSession(options) {
@@ -14,7 +14,7 @@ index 7ef7112..f3d6cc9 100644
      };
      return {
          mutants: () => registry.all(),
-@@ -216,7 +219,7 @@ async function start(options, registry) {
+@@ -209,7 +212,7 @@ async function start(options, registry) {
          isolate: true,
          // Every session must run our transform hook to populate its own mutant registry.
          fsModuleCache: false,
@@ -23,7 +23,7 @@ index 7ef7112..f3d6cc9 100644
          includeTaskLocation: true,
          coverage: { enabled: false },
          onConsoleLog: () => false,
-@@ -266,6 +269,11 @@ async function closeQuietly(vitest) {
+@@ -292,6 +295,11 @@ async function closeQuietly(vitest) {
      // A worker stuck in a mutant's loop never answers the graceful stop request, so
      // `close()` alone leaves its thread spinning. Vitest's pool force-terminates
      // workers when a second close/cancel arrives while the first is still pending.
